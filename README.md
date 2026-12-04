@@ -137,10 +137,30 @@ docs/runbooks/     what to do when the canary aborts or a pod is denied
 | Job | What it proves |
 |---|---|
 | `lint` | `terraform fmt/validate`, `helm lint`, kubeconform against Kubernetes and CRD schemas (both release variants), Kyverno policy unit tests |
-| `e2e` | A kind cluster built from this exact commit converges through Argo CD; admission denies 3 bad pods and admits the signed one pinned to its digest; a bad release is aborted with stable untouched; a good release is promoted |
+| `e2e` | A kind cluster built from this exact commit converges through Argo CD; admission denies 3 bad pods (`:latest`, no limits, an image no release produced) and admits the signed release pinned to its digest; a bad release is aborted with stable untouched; a good release is promoted |
+
+### Output of the last e2e run (abridged)
+
+```
+[e2e] admission policies
+== unpinned image -> denied by disallow-latest-tag
+   denied the request: Policy disallow-latest-tag failed: images must use a pinned tag or digest
+== no resource limits -> denied by require-resources
+   denied the request: Policy require-resources failed: every container needs cpu and memory requests and a memory limit
+== our registry, tag no release produced -> denied
+   denied the request: Policy verify-image-signatures error: ... manifest unknown
+== signed release -> admitted, tag rewritten to verified digest
+   admitted, image: ghcr.io/ftzparadevs/switchyard:v0.1.0@sha256:e5125e37737e...
+[e2e] bad release must be aborted by analysis
+ok: canary aborted                      switchyard-56f497c984-2   Failed
+[e2e] good release must be promoted
+ok: new stable promoted                 switchyard-dc96b4957-4    Successful
+[e2e] all checks passed
+```
 
 ## Roadmap
 
+- [ ] e2e case with a real, existing but unsigned image in the registry (today the denial case uses a tag no release produced)
 - [ ] Gateway API traffic router for precise canary weights (1%, 5%) instead of replica ratios
 - [ ] External Secrets Operator for provider keys
 - [ ] kube-prometheus-stack, SLO burn-rate alerts, Alertmanager

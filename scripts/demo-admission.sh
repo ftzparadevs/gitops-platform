@@ -22,6 +22,6 @@ YAML
 
 try "unpinned image -> denied by disallow-latest-tag"            nginx:latest                                  limits
 try "no resource limits -> denied by require-resources"           nginx:1.29                                    nolimits
-try "our registry, never signed by a release -> denied"           ghcr.io/ftzparadevs/switchyard:v0.0.0-unsigned limits
+try "our registry, tag no release produced -> denied"          ghcr.io/ftzparadevs/switchyard:v0.0.0-unsigned limits
 try "signed release -> admitted, tag rewritten to verified digest" ghcr.io/ftzparadevs/switchyard:v0.1.0          limits
 echo
