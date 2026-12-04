@@ -1,0 +1,45 @@
+{{- if .Values.traffic.enabled }}
+# Synthetic load: without traffic the canary analysis has nothing to measure.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: switchyard-traffic
+  labels: {{- include "switchyard.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: switchyard-traffic}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: switchyard-traffic}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: curl
+          image: curlimages/curl:8.17.0
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              while true; do
+                for i in $(seq {{ .Values.traffic.ratePerSecond }}); do
+                  curl -s -o /dev/null -m 5 -H "Authorization: Bearer $KEY" \
+                    -d '{"model":"smart","messages":[{"role":"user","content":"ping"}]}' \
+                    http://switchyard/v1/chat/completions &
+                done
+                wait; sleep 1
+              done
+          env:
+            - name: KEY
+              valueFrom: {secretKeyRef: {name: switchyard-keys, key: SWITCHYARD_DEMO_KEY}}
+          resources:
+            requests: {cpu: 20m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+{{- end }}

@@ -1,0 +1,27 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-resources
+  annotations:
+    policies.kyverno.io/title: Require requests and a memory limit
+    policies.kyverno.io/description: >-
+      Without requests the scheduler packs blindly; without a memory limit one leaking
+      pod can take a node down. CPU limits are deliberately not required: they throttle
+      latency-sensitive services even when the node has idle CPU.
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: {platform.ftzparadevs.dev/policy: enforced}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+          has(c.resources) && has(c.resources.requests) && has(c.resources.limits) &&
+          'cpu' in c.resources.requests && 'memory' in c.resources.requests &&
+          'memory' in c.resources.limits)
+      message: "every container needs cpu and memory requests and a memory limit"

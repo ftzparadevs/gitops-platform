@@ -1,0 +1,11 @@
+{{- range $name := list "switchyard" "switchyard-stable" "switchyard-canary" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "switchyard.labels" $ | nindent 4 }}
+spec:
+  selector: {{- include "switchyard.selector" $ | nindent 4 }}
+  ports: [{name: http, port: 80, targetPort: http}]
+{{- end }}

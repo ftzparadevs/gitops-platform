@@ -1,0 +1,57 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: switchyard
+  labels: {{- include "switchyard.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {{- include "switchyard.selector" . | nindent 6 }}
+  strategy:
+    canary:
+      canaryService: switchyard-canary
+      stableService: switchyard-stable
+      analysis:
+        templates: [{templateName: switchyard-error-rate}]
+        startingStep: {{ .Values.canary.analysis.startingStep }}
+        args:
+          - name: canary-hash
+            valueFrom: {podTemplateHashValue: Latest}
+      steps: {{- toYaml .Values.canary.steps | nindent 8 }}
+  template:
+    metadata:
+      labels: {{- include "switchyard.selector" . | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532          # distroless "nonroot"
+        seccompProfile: {type: RuntimeDefault}
+      terminationGracePeriodSeconds: 30   # gateway drains in-flight streams for 25s on SIGTERM
+      containers:
+        - name: switchyard
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["-config", "/etc/switchyard/config.yaml"]
+          envFrom: [{secretRef: {name: switchyard-keys}}]
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            failureThreshold: 3
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: config, mountPath: /etc/switchyard, readOnly: true}]
+      volumes:
+        - name: config
+          configMap: {name: switchyard-config-{{ include "switchyard.configHash" . }}}

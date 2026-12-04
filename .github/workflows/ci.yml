@@ -1,0 +1,60 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+      - uses: azure/setup-helm@v4
+      - name: terraform fmt + validate
+        working-directory: terraform
+        run: terraform fmt -check -recursive && terraform init -backend=false -input=false && terraform validate
+      - name: helm lint + kubeconform (core and CRD schemas)
+        run: |
+          helm lint charts/switchyard
+          for v in "" "--set simulateBadRelease=true"; do
+            helm template switchyard charts/switchyard $v > /tmp/rendered.yaml
+            docker run --rm -v /tmp/rendered.yaml:/r.yaml -v "$PWD:/repo" ghcr.io/yannh/kubeconform:v0.7.0 \
+              -strict -summary -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+              /r.yaml /repo/platform /repo/policies/verify-image-signatures.yaml /repo/policies/disallow-latest-tag.yaml /repo/policies/require-resources.yaml
+          done
+      - name: kyverno policy tests
+        run: docker run --rm -v "$PWD/policies:/policies" ghcr.io/kyverno/kyverno-cli:v1.20.0 test /policies/tests
+
+  e2e:
+    # A real cluster from scratch, driven by this exact commit: Terraform -> Argo CD -> Git.
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: github.event_name == 'push'   # Argo CD must be able to fetch the commit from the public repo
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      - name: bring the platform up from this commit
+        working-directory: terraform
+        run: |
+          terraform init -input=false
+          terraform apply -auto-approve -var repo_revision=${{ github.sha }}
+      - name: wait for GitOps to converge
+        run: |
+          kubectl config use-context kind-platform
+          kubectl -n argocd wait application/root --for=jsonpath='{.status.health.status}'=Healthy --timeout=20m
+      - name: e2e scenarios
+        env: { REVISION: "${{ github.sha }}" }
+        run: ./scripts/e2e.sh
+      - name: diagnostics
+        if: failure()
+        run: |
+          kubectl -n argocd get applications -o wide || true
+          kubectl -n argocd get applications -o yaml | grep -A8 'conditions:\|operationState:' | head -100 || true
+          kubectl get pods -A || true
+          kubectl -n switchyard describe rollout switchyard || true
+          kubectl -n switchyard get analysisrun -o yaml | tail -80 || true
+          kubectl -n kyverno logs deploy/kyverno-admission-controller --tail=80 || true

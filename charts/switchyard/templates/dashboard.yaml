@@ -1,0 +1,11 @@
+# Picked up by the Grafana sidecar (label grafana_dashboard=1).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: switchyard-dashboard
+  labels:
+    grafana_dashboard: "1"
+    {{- include "switchyard.labels" . | nindent 4 }}
+data:
+  switchyard.json: |-
+{{ .Files.Get "dashboards/switchyard.json" | replace "\"uid\": \"prom\"" "\"uid\": \"prometheus\"" | indent 4 }}

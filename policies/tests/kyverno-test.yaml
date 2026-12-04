@@ -1,0 +1,21 @@
+# Run: kyverno test policies/tests
+# Signature verification needs the network and Rekor; it is exercised end to end
+# by `make demo-unsigned` against the live cluster instead.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: platform-policies
+policies:
+  - ../disallow-latest-tag.yaml
+  - ../require-resources.yaml
+resources:
+  - resources.yaml
+clusterResources:
+  - namespaces.yaml
+results:
+  - {isValidatingPolicy: true, policy: disallow-latest-tag, kind: Pod, result: pass, resources: [good, by-digest, no-limits]}
+  - {isValidatingPolicy: true, policy: disallow-latest-tag, kind: Pod, result: fail, resources: [latest-tag, no-tag, registry-port-untagged]}
+  - {isValidatingPolicy: true, policy: disallow-latest-tag, kind: Pod, result: skip, resources: [system-pod]}
+  - {isValidatingPolicy: true, policy: require-resources, kind: Pod, result: pass, resources: [good, latest-tag, no-tag, registry-port-untagged, by-digest]}
+  - {isValidatingPolicy: true, policy: require-resources, kind: Pod, result: fail, resources: [no-limits]}
+  - {isValidatingPolicy: true, policy: require-resources, kind: Pod, result: skip, resources: [system-pod]}

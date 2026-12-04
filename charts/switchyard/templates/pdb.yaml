@@ -1,0 +1,9 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: switchyard
+  labels: {{- include "switchyard.labels" . | nindent 4 }}
+spec:
+  minAvailable: 50%
+  selector:
+    matchLabels: {{- include "switchyard.selector" . | nindent 6 }}

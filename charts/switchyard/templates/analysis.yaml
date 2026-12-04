@@ -1,0 +1,31 @@
+# Judges only the canary's pods (by pod-template hash), so a healthy stable
+# fleet cannot hide a broken canary in the aggregate.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: switchyard-error-rate
+  labels: {{- include "switchyard.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: error-rate
+      interval: {{ .Values.canary.analysis.interval }}
+      failureLimit: {{ .Values.canary.analysis.failureLimit }}
+      # Inconclusive (no traffic yet) is retried, not treated as success.
+      successCondition: len(result) > 0 && result[0] <= {{ .Values.canary.analysis.maxErrorRate }}
+      failureCondition: len(result) > 0 && result[0] > {{ .Values.canary.analysis.maxErrorRate }}
+      inconclusiveLimit: 6
+      provider:
+        prometheus:
+          address: {{ .Values.canary.prometheusAddress }}
+          query: |
+            (
+              sum(rate(switchyard_requests_total{code=~"5..", rollouts_pod_template_hash="{{`{{args.canary-hash}}`}}"}[1m]))
+              or vector(0)
+            )
+            /
+            (
+              sum(rate(switchyard_requests_total{rollouts_pod_template_hash="{{`{{args.canary-hash}}`}}"}[1m]))
+              > {{ .Values.canary.analysis.minRequestRate }}
+            )

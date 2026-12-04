@@ -1,0 +1,41 @@
+image:
+  repository: ghcr.io/ftzparadevs/switchyard
+  tag: v0.1.0            # signed release; Kyverno rejects unsigned images (policies/)
+  pullPolicy: IfNotPresent
+
+replicas: 4              # canary weights move in steps of 1/replicas without a traffic router (ADR 0003)
+
+resources:
+  requests: { cpu: 50m, memory: 32Mi }
+  limits:   { memory: 128Mi }
+
+canary:
+  steps:
+    - setWeight: 25
+    - pause: { duration: 60s }
+    - setWeight: 50
+    - pause: { duration: 60s }
+    - setWeight: 75
+    - pause: { duration: 30s }
+  analysis:
+    startingStep: 1      # analysis runs from the first pause until promotion
+    interval: 20s
+    failureLimit: 1      # two bad measurements abort the rollout
+    maxErrorRate: "0.05"
+    minRequestRate: "0.5" # refuse to judge a canary that got no traffic
+  prometheusAddress: http://prometheus-server.monitoring.svc
+
+# Demo switch: when true the canary's config routes "smart" to a provider that
+# always fails, simulating a bad config change. Analysis must catch it and roll back.
+simulateBadRelease: false
+
+# A harmless config knob; changing it is the "good release" in the demo.
+cacheTTL: 10m
+
+# In-cluster load so the canary analysis has traffic to judge.
+traffic:
+  enabled: true
+  ratePerSecond: 10
+
+# Demo key only. Production keys come from External Secrets (docs/adr/0006).
+demoKey: sk-sy-demo-0000000000000000

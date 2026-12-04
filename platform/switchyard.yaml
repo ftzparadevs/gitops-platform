@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: switchyard
+  namespace: argocd
+  annotations: {argocd.argoproj.io/sync-wave: "1"}
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ftzparadevs/gitops-platform.git
+    targetRevision: main
+    path: charts/switchyard
+    helm:
+      valueFiles: [values.yaml]
+  destination: {server: https://kubernetes.default.svc, namespace: switchyard}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]
+    managedNamespaceMetadata:
+      labels:
+        platform.ftzparadevs.dev/policy: enforced          # Kyverno policies apply here
+        pod-security.kubernetes.io/enforce: restricted     # built-in Pod Security Admission
+        pod-security.kubernetes.io/enforce-version: latest

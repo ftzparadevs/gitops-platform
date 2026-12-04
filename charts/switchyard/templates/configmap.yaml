@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  # Content-addressed and immutable: each revision gets its own ConfigMap, so a
+  # canary's config can never leak into stable pods that restart mid-rollout.
+  name: switchyard-config-{{ include "switchyard.configHash" . }}
+  labels: {{- include "switchyard.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false   # old revisions keep their config (ADR 0004)
+immutable: true
+data:
+  config.yaml: |
+{{ include "switchyard.configBody" . | indent 4 }}

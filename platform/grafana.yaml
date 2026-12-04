@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: grafana
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: https://grafana.github.io/helm-charts
+    chart: grafana
+    targetRevision: 10.5.15
+    helm:
+      valuesObject:
+        grafana.ini:
+          auth.anonymous: {enabled: true, org_role: Viewer}
+        datasources:
+          datasources.yaml:
+            apiVersion: 1
+            datasources:
+              - {name: Prometheus, uid: prometheus, type: prometheus, url: http://prometheus-server.monitoring.svc, isDefault: true}
+        sidecar:
+          dashboards: {enabled: true, label: grafana_dashboard, searchNamespace: ALL}
+        resources: {requests: {cpu: 20m, memory: 96Mi}, limits: {memory: 256Mi}}
+  destination: {server: https://kubernetes.default.svc, namespace: monitoring}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true]
